@@ -1,4 +1,17 @@
 ---
+- name: Check external network before modifying the project
+  when: use_dkr_net | bool
+  block:
+    - name: Inspect shared network
+      community.docker.docker_network_info:
+        name: "{{ dkr_network }}"
+      register: portainer_network
+
+    - name: Require an existing external network
+      ansible.builtin.assert:
+        that: portainer_network.exists
+        fail_msg: "Provision {{ dkr_network }} with the Docker role first or disable use_dkr_net."
+
 - name: Create directories
   ansible.builtin.file:
     path: "{{ item }}"
@@ -16,13 +29,16 @@
     dest: "{{ item.dest }}"
     owner: "{{ adm_user }}"
     group: "{{ adm_group }}"
-    mode: '0644'
-    backup: true
+    mode: "{{ '0600' if item.src in ['.env.j2', 'docker-compose.yml.j2', 'settings.xml.j2'] else '0644' }}"
+    backup: false
+  diff: false
   loop:
     - { src: '.env.j2', dest: '{{ portainer_home }}/.env' }
     - { src: 'docker-compose.yml.j2', dest: '{{ portainer_home }}/docker-compose.yml' }
+  register: portainer_files
 
-- name: Restart portainer
-  ansible.builtin.shell: echo success
-  notify:
-    Restart portainer
+- name: Ensure portainer is running and apply changed configuration
+  community.docker.docker_compose_v2:
+    project_src: "{{ portainer_home }}"
+    state: present
+    recreate: "{{ 'always' if (portainer_files.changed) else 'auto' }}"

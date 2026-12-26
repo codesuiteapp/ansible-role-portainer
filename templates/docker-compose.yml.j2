@@ -6,7 +6,9 @@ services:
     privileged: true
     environment:
       - "TZ=Asia/Seoul"
+{% if portainer_domain_name is defined %}
       - VIRTUAL_HOST={{ portainer_domain_name }}
+{% endif %}
       - VIRTUAL_PORT=9000
 {% if use_traefik %}
     labels:
